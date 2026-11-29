@@ -255,7 +255,8 @@ type UsageSeriesPoint struct {
 }
 
 // UsageModelSpeedPoint stores output rate and first-response sources for a bucket.
-// TPS is OutputTokens / (DurationMS / 1000). Average first response is
+// TPS is OutputTokens / ((DurationMS - FirstResponseTotalMS) / 1000).
+// DurationMS retains total request time. Average first response is
 // FirstResponseTotalMS / FirstResponseCount for measured streaming requests.
 type UsageModelSpeedPoint struct {
 	BucketStartMS        int64

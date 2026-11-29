@@ -67,6 +67,8 @@ Your application only needs one base URL and one AccessKey. Providers, accounts,
 - **Scheduling and failure isolation built in** — Multi-credential scheduling, configurable weights, retries, cooldown, blacklisting, and session affinity reduce the impact of overloaded or failing credentials.
 - **Observable, self-hosted, and simple to deploy** — Inspect health, routes, logs, usage, and cost estimates in an embedded UI backed by SQLite, MySQL, or PostgreSQL with local credential encryption.
 
+Output speed (TPS) in logs and model trends divides output tokens by total duration minus recorded streaming first-response time. Missing first-response timings use total duration; no speed is shown when the remaining duration is zero or negative.
+
 ## Online demo
 
 [https://demo.gpt-load.com](https://demo.gpt-load.com)
