@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { outputTokensPerSecondFromTotals } from '@shared/output-rate'
 
 import type { UsageModelSpeedPointDto, UsageModelSpeedSeriesDto } from '@/app/resources/usage'
 import { formatInteger, formatLocalTimeRange } from '@/lib/format'
@@ -39,8 +40,10 @@ const visibleSeries = computed(() =>
     .map((item, index) => ({
       ...item,
       color: colors[index]!,
-      points: item.points.filter(
-        (point) => !isFirstResponse.value || point.first_response_count > 0,
+      points: item.points.filter((point) =>
+        isFirstResponse.value
+          ? point.first_response_count > 0
+          : point.duration_ms > point.first_response_total_ms,
       ),
     }))
     .filter((item) => item.points.length > 0),
@@ -49,7 +52,11 @@ const visibleSeries = computed(() =>
 function rate(point: UsageModelSpeedPointDto): number {
   return isFirstResponse.value
     ? point.first_response_total_ms / point.first_response_count / 1000
-    : (point.output_tokens / point.duration_ms) * 1000
+    : outputTokensPerSecondFromTotals(
+        point.output_tokens,
+        point.duration_ms,
+        point.first_response_total_ms,
+      )!
 }
 
 function formatRate(value: number): string {
@@ -112,7 +119,7 @@ const geometry = computed(() =>
       segments,
       average: isFirstResponse.value
         ? firstResponseTotalMS / firstResponseCount / 1000
-        : (outputTokens / durationMS) * 1000,
+        : outputTokensPerSecondFromTotals(outputTokens, durationMS, firstResponseTotalMS)!,
     }
   }),
 )

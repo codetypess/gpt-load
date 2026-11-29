@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { outputTokensPerSecondFromTotals } from '@shared/output-rate'
 
 import type { UsageModelSpeedPoint, UsageReport } from '@modern/api/usage'
 import { AppSvg, AppTooltip } from '@modern/components/ui'
@@ -56,8 +57,21 @@ watch(
 )
 
 function rate(point: UsageModelSpeedPoint): number {
-  return (point.output_tokens / point.duration_ms) * 1000
+  return outputTokensPerSecondFromTotals(
+    point.output_tokens,
+    point.duration_ms,
+    point.first_response_total_ms,
+  )!
 }
+
+const visibleSeries = computed(() =>
+  props.report.model_speed
+    .map((item) => ({
+      ...item,
+      points: item.points.filter((point) => point.duration_ms > point.first_response_total_ms),
+    }))
+    .filter((item) => item.points.length > 0),
+)
 
 function formatted(value: number): string {
   return new Intl.NumberFormat(locale.value, {
@@ -74,7 +88,7 @@ function niceCeiling(value: number): number {
 }
 
 const ceiling = computed(() =>
-  niceCeiling(Math.max(0, ...props.report.model_speed.flatMap((item) => item.points.map(rate)))),
+  niceCeiling(Math.max(0, ...visibleSeries.value.flatMap((item) => item.points.map(rate)))),
 )
 const left = computed(() =>
   Math.max(
@@ -98,7 +112,7 @@ const x = (point: SpeedBucket) =>
 const y = (value: number) => bottom - ((bottom - top.value) * value) / ceiling.value
 
 const geometry = computed(() =>
-  props.report.model_speed.map((item, seriesIndex) => {
+  visibleSeries.value.map((item, seriesIndex) => {
     const points = item.points.map((point) => ({
       source: point,
       value: rate(point),
@@ -119,12 +133,16 @@ const geometry = computed(() =>
     if (path) segments.push(path)
     const outputTokens = item.points.reduce((total, point) => total + point.output_tokens, 0)
     const durationMS = item.points.reduce((total, point) => total + point.duration_ms, 0)
+    const firstResponseTotalMS = item.points.reduce(
+      (total, point) => total + point.first_response_total_ms,
+      0,
+    )
     return {
       ...item,
       color: colors[seriesIndex]!,
       points,
       segments,
-      average: (outputTokens / durationMS) * 1000,
+      average: outputTokensPerSecondFromTotals(outputTokens, durationMS, firstResponseTotalMS)!,
     }
   }),
 )
