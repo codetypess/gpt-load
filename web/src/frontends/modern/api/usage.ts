@@ -52,6 +52,8 @@ export interface UsageModelSpeedPoint {
   request_count: number
   output_tokens: number
   duration_ms: number
+  first_response_count: number
+  first_response_total_ms: number
 }
 export interface UsageModelSpeedSeries {
   model: string
@@ -160,10 +162,21 @@ export async function getUsage(
       )
         throw new InvalidResponseError()
       previousStart = start
+      const requestCount = integer(point.request_count, 1)
+      const firstResponseCount = integer(point.first_response_count)
+      const firstResponseTotalMS = integer(point.first_response_total_ms)
+      if (
+        firstResponseCount > requestCount ||
+        firstResponseTotalMS < firstResponseCount ||
+        (firstResponseCount === 0 && firstResponseTotalMS !== 0)
+      )
+        throw new InvalidResponseError()
       return {
         bucket_start_ms: start,
         bucket_end_ms: end,
-        request_count: integer(point.request_count, 1),
+        request_count: requestCount,
+        first_response_count: firstResponseCount,
+        first_response_total_ms: firstResponseTotalMS,
         output_tokens: integer(point.output_tokens, 1),
         duration_ms: integer(point.duration_ms, 1),
       }

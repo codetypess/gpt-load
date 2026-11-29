@@ -363,7 +363,7 @@ export default {
         metricLabel: 'Model performance metric',
         title: 'Output speed by model',
         description:
-          'TPS means output tokens per second. Each time bucket divides total output tokens by total request duration, including waiting, retries, credential rotation, and reasoning time.',
+          'TPS means output tokens per second. Each time bucket divides total output tokens by total request duration minus recorded streaming first-response time. Missing first-response timings use total duration; buckets with no positive remaining duration stay empty.',
         accessibleDescription:
           'Weighted average TPS by time bucket and upstream model. Buckets without measurable requests remain empty.',
         meta: 'Top 5 · {granularity}',
