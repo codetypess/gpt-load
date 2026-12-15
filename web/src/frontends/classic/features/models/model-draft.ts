@@ -1,3 +1,4 @@
+import { isValidPriceMultiplier, normalizePriceMultiplier } from '@shared/price-multiplier'
 import type { ModelPricingStatus } from '@/api/control/types'
 import type { GroupModelUpdateDto } from '@/app/resources/groups'
 import type { ModelCandidate, ModelCandidateSource } from '@/app/resources/providers'
@@ -21,6 +22,11 @@ export interface ModelAliasEditorLabels {
   tableLabel: string
   id: string
   alias: string
+  multiplier?: {
+    label: string
+    forModel: (id: string) => string
+    invalid: string
+  }
   thirdColumn: string
   actions: string
   search: string
@@ -124,7 +130,14 @@ export function normalizeModel(model: GroupModelUpdateDto): GroupModelUpdateDto 
   const id = model.id.trim()
   if (!id) return undefined
   const alias = model.alias_enabled ? model.alias.trim() : ''
-  return { id, alias, alias_enabled: model.alias_enabled }
+  return {
+    id,
+    alias,
+    alias_enabled: model.alias_enabled,
+    ...(model.price_multiplier === undefined
+      ? {}
+      : { price_multiplier: normalizePriceMultiplier(model.price_multiplier) }),
+  }
 }
 
 export function clientModel(model: GroupModelUpdateDto): string {
@@ -169,16 +182,30 @@ export function modelDraftValidity(
   conflictIndexes: Set<number>
   emptyIDIndexes: Set<number>
   emptyAliasIndexes: Set<number>
+  invalidMultiplierIndexes: Set<number>
   invalidIndexes: Set<number>
 } {
   const conflictIndexes = indexesWithConflicts(conflicts)
   const emptyIDIndexes = indexesWithEmptyIDs(models)
   const emptyAliasIndexes = indexesWithEmptyAliases(models)
+  const invalidMultiplierIndexes = new Set(
+    models.flatMap((model, index) =>
+      model.price_multiplier !== undefined && !isValidPriceMultiplier(model.price_multiplier)
+        ? [index]
+        : [],
+    ),
+  )
   return {
     conflictIndexes,
     emptyIDIndexes,
     emptyAliasIndexes,
-    invalidIndexes: new Set([...conflictIndexes, ...emptyIDIndexes, ...emptyAliasIndexes]),
+    invalidMultiplierIndexes,
+    invalidIndexes: new Set([
+      ...conflictIndexes,
+      ...emptyIDIndexes,
+      ...emptyAliasIndexes,
+      ...invalidMultiplierIndexes,
+    ]),
   }
 }
 

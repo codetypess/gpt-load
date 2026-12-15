@@ -76,7 +76,7 @@ const visibleRows = computed(() => {
 
 function updateRow(
   index: number,
-  patch: Partial<Pick<ModelDraftValue, 'id' | 'alias' | 'alias_enabled'>>,
+  patch: Partial<Pick<ModelDraftValue, 'id' | 'alias' | 'alias_enabled' | 'price_multiplier'>>,
 ): void {
   emit(
     'update:modelValue',
@@ -163,7 +163,11 @@ const visibleInvalidIndexes = computed(
   () =>
     new Set(
       props.modelValue.flatMap((item, index) =>
-        visibleModelIDError(item, index) || visibleModelAliasError(item, index) ? [index] : [],
+        visibleModelIDError(item, index) ||
+        visibleModelAliasError(item, index) ||
+        validity.value.invalidMultiplierIndexes.has(index)
+          ? [index]
+          : [],
       ),
     ),
 )
@@ -209,11 +213,13 @@ async function focusFirstInvalid(): Promise<void> {
     else if (item.alias_enabled) touchAlias(item.key)
   }
   await nextTick()
-  const selector = targetsModelID
-    ? `[data-model-id-index="${index}"]`
-    : item?.alias_enabled
-      ? `[data-alias-input-index="${index}"]`
-      : `[data-alias-toggle-index="${index}"]`
+  const selector = validity.value.invalidMultiplierIndexes.has(index)
+    ? `[data-multiplier-index="${index}"]`
+    : targetsModelID
+      ? `[data-model-id-index="${index}"]`
+      : item?.alias_enabled
+        ? `[data-alias-input-index="${index}"]`
+        : `[data-alias-toggle-index="${index}"]`
   root.value?.querySelector<HTMLInputElement>(selector)?.focus()
 }
 
@@ -242,10 +248,12 @@ defineExpose({ addManual, focusFirstInvalid })
       :label="labels.tableLabel"
       :row-count="(visibleRows.length || 1) + 1"
       grid-class="model-alias-editor__grid"
+      :class="{ 'model-alias-editor__grid--multiplier': labels.multiplier }"
     >
       <template #header>
         <span role="columnheader">{{ labels.id }}</span>
         <span role="columnheader">{{ labels.alias }}</span>
+        <span v-if="labels.multiplier" role="columnheader">{{ labels.multiplier.label }}</span>
         <span role="columnheader">{{ labels.thirdColumn }}</span>
         <span role="columnheader"
           ><span class="sr-only">{{ labels.actions }}</span></span
@@ -333,6 +341,38 @@ defineExpose({ addManual, focusFirstInvalid })
           </div>
         </div>
 
+        <div
+          v-if="labels.multiplier"
+          class="ledger-record-list__cell model-alias-editor__multiplier"
+          role="cell"
+        >
+          <span class="model-alias-editor__mobile-label">{{ labels.multiplier.label }}</span>
+          <CompactFieldError
+            :id="`${instanceId}-model-multiplier-${index}`"
+            :error="validity.invalidMultiplierIndexes.has(index) ? labels.multiplier.invalid : ''"
+          >
+            <template #default="{ invalid, describedBy }">
+              <AppTextInput
+                :id="`${instanceId}-model-multiplier-${index}`"
+                :model-value="item.price_multiplier ?? '1'"
+                :label="labels.multiplier.forModel(item.alias || item.id || labels.manualId)"
+                :data-multiplier-index="index"
+                appearance="surface"
+                size="compact"
+                monospace
+                inputmode="decimal"
+                :spellcheck="false"
+                :disabled="disabled"
+                :invalid="invalid"
+                :described-by="describedBy"
+                @update:model-value="updateRow(index, { price_multiplier: $event })"
+              >
+                <template #leading>×</template>
+              </AppTextInput>
+            </template>
+          </CompactFieldError>
+        </div>
+
         <div class="ledger-record-list__cell model-alias-editor__third-column" role="cell">
           <span class="model-alias-editor__mobile-label">{{ labels.thirdColumn }}</span>
           <slot name="third-column" :item="item" :index="index" />
@@ -410,6 +450,18 @@ defineExpose({ addManual, focusFirstInvalid })
   --ledger-record-list-record-padding: 9px 0;
   --ledger-record-list-grid: minmax(180px, 24fr) minmax(280px, 52fr) minmax(120px, 18fr) 40px;
   --ledger-record-list-column-gap: 16px;
+}
+
+.model-alias-editor__grid--multiplier {
+  --ledger-record-list-grid: minmax(154px, 26fr) minmax(154px, 25fr) minmax(132px, 24fr)
+    minmax(104px, 18fr) 40px;
+}
+
+.model-alias-editor__multiplier {
+  display: grid;
+  gap: var(--space-1);
+  width: min(100%, 134px);
+  min-width: 0;
 }
 
 .model-alias-editor__grid :deep(.ledger-record-list__header) {
@@ -539,6 +591,10 @@ defineExpose({ addManual, focusFirstInvalid })
 @media (max-width: 860px) {
   .model-alias-editor__grid {
     --ledger-record-list-card-grid: minmax(0, 0.7fr) minmax(0, 1.3fr);
+  }
+
+  .model-alias-editor__grid--multiplier {
+    --ledger-record-list-card-grid: minmax(0, 1fr) minmax(0, 1fr);
   }
 
   .model-alias-editor__record {

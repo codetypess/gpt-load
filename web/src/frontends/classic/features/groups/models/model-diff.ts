@@ -29,6 +29,7 @@ export function createModelDraft(items: readonly GroupModelItemDto[]): ModelDraf
     sources: [],
     alias: item.alias,
     alias_enabled: item.alias_enabled,
+    price_multiplier: item.price_multiplier,
     pricing_status: item.pricing_status,
     key: index,
   }))
@@ -68,6 +69,11 @@ export function syncedModels(
   const additions =
     mode === 'cleanup'
       ? []
-      : diff.additions.map(({ id }) => ({ id, alias: '', alias_enabled: false }))
+      : diff.additions.map(({ id }) => ({
+          id,
+          alias: '',
+          alias_enabled: false,
+          price_multiplier: '1',
+        }))
   return normalizeSharedModels([...retained, ...additions])
 }

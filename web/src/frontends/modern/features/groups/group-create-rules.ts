@@ -1,7 +1,9 @@
+import { isValidPriceMultiplier } from '@shared/price-multiplier'
 import type { GroupChannel, ModelDraft } from '@modern/api/group-create'
 
 export interface GroupDraftModel extends ModelDraft {
   key: number
+  priceMultiplier?: string
   origin: 'manual' | 'discovery' | 'configured'
 }
 export function groupConnectionParams(
@@ -18,13 +20,15 @@ export function groupConnectionParams(
       .filter(([key, value]) => key !== 'base_url' || value || !optionalBaseURL),
   )
 }
-export function modelErrors(models: readonly GroupDraftModel[]): Map<number, 'id' | 'duplicate'> {
+export function modelErrors(
+  models: readonly GroupDraftModel[],
+): Map<number, 'id' | 'duplicate' | 'multiplier'> {
   const counts = new Map<string, number>()
   for (const model of models) {
     const name = JSON.stringify([model.id.trim(), model.alias.trim() || model.id.trim()])
     counts.set(name, (counts.get(name) ?? 0) + 1)
   }
-  const errors = new Map<number, 'id' | 'duplicate'>()
+  const errors = new Map<number, 'id' | 'duplicate' | 'multiplier'>()
   for (const model of models) {
     if (!model.id.trim()) errors.set(model.key, 'id')
     else if (
@@ -32,6 +36,8 @@ export function modelErrors(models: readonly GroupDraftModel[]): Map<number, 'id
       1
     )
       errors.set(model.key, 'duplicate')
+    else if (model.priceMultiplier !== undefined && !isValidPriceMultiplier(model.priceMultiplier))
+      errors.set(model.key, 'multiplier')
   }
   return errors
 }

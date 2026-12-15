@@ -38,7 +38,7 @@ func (table *Table) QuoteForMode(identity Identity, result usage.Result, mode Mo
 
 // QuoteForModeWithMultipliers 在原计价完成后统一调整请求总费用。
 func (table *Table) QuoteForModeWithMultipliers(identity Identity, result usage.Result, mode Mode, multipliers PriceMultipliers) (Quote, *Receipt) {
-	if !multipliers.Group.Valid() || !multipliers.AccessKey.Valid() {
+	if !multipliers.valid() {
 		return unavailableQuote(), nil
 	}
 	quote, receipt := table.QuoteForModeWithReceipt(identity, result, mode)
@@ -55,6 +55,10 @@ func (table *Table) QuoteForModeWithMultipliers(identity Identity, result usage.
 		receipt.TotalNanoUSD = int64(adjusted)
 	}
 	receipt.SchemaVersion = 7
+	if multipliers.Model != nil {
+		receipt.SchemaVersion = 8
+		multipliers.Model = new(*multipliers.Model)
+	}
 	receipt.BaseTotalNanoUSD = &baseTotal
 	receipt.PriceMultipliers = &multipliers
 	return quote, receipt

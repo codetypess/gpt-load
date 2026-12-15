@@ -1,3 +1,4 @@
+import { normalizePriceMultiplier } from '@shared/price-multiplier'
 import { credentialDisplayText } from '@shared/credential-display'
 import { readErrorRules, type ErrorRule } from '@shared/error-rules'
 import { codexLiveModes, type CodexLiveMode } from '@shared/codex-live'
@@ -217,6 +218,7 @@ function readChannelSwitchConflict(error: unknown): ChannelSwitchConflict | unde
 }
 
 export interface GroupModel {
+  priceMultiplier: string
   id: string
   alias: string
   clientModel: string
@@ -229,6 +231,7 @@ function readModels(value: unknown): GroupModel[] {
       id: text(model.id),
       alias: text(model.alias),
       clientModel: text(model.client_model),
+      priceMultiplier: text(model.price_multiplier),
       pricingStatus: oneOf(model.pricing_status, ['pending', 'configured']),
     }
   })
@@ -239,7 +242,7 @@ export async function getGroupModels(client: ApiClient, id: number, signal: Abor
 export async function saveGroupModels(
   client: ApiClient,
   id: number,
-  models: { id: string; alias: string }[],
+  models: { id: string; alias: string; priceMultiplier?: string }[],
   signal: AbortSignal,
 ) {
   return readModels(
@@ -251,6 +254,7 @@ export async function saveGroupModels(
           id: model.id.trim(),
           alias: model.alias.trim(),
           alias_enabled: Boolean(model.alias.trim()),
+          price_multiplier: normalizePriceMultiplier(model.priceMultiplier ?? '1'),
         })),
       },
     }),

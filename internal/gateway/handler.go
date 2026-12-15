@@ -152,6 +152,9 @@ func (handler *Handler) freezeAttemptPricing(
 		usageDiagnostics: observations.UsageDiagnostics,
 		reasoning:        observations.Reasoning.Clone(),
 	}
+	if selection.ModelPriceMultiplier != pricing.DefaultPriceMultiplier {
+		frozen.priceMultipliers.Model = new(selection.ModelPriceMultiplier)
+	}
 	if observations.Operation != execution.OperationWebSearch && observationsAvailable && handler != nil && handler.priceTables != nil {
 		frozen.table = handler.priceTables.Load()
 	}

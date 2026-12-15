@@ -74,8 +74,20 @@ type CredentialConfig struct {
 }
 
 type ModelConfig struct {
-	ID    string
-	Alias string
+	PriceMultiplier *pricing.PriceMultiplier
+	ID              string
+	Alias           string
+}
+
+// CloneModelConfigs 复制可选倍率，避免调用方修改已发布的模型配置。
+func CloneModelConfigs(models []ModelConfig) []ModelConfig {
+	cloned := append([]ModelConfig(nil), models...)
+	for i, model := range cloned {
+		if model.PriceMultiplier != nil {
+			cloned[i].PriceMultiplier = new(*model.PriceMultiplier)
+		}
+	}
+	return cloned
 }
 
 // ExternalName 是客户端可见、访问密钥模型过滤使用的模型名。
@@ -131,10 +143,11 @@ type FilterSet struct {
 }
 
 type RouteTarget struct {
-	GroupID         uint
-	UpstreamModelID string
-	Mode            channel.RouteMode
-	ResolvedTarget  channel.ResolvedTarget
+	ModelPriceMultiplier pricing.PriceMultiplier
+	GroupID              uint
+	UpstreamModelID      string
+	Mode                 channel.RouteMode
+	ResolvedTarget       channel.ResolvedTarget
 }
 
 // NoModelRouteKey identifies operations whose upstream resource ID, rather
@@ -374,7 +387,7 @@ func Compile(input CompileInput) (*ConfigSnapshot, error) {
 			Name:                      group.Name,
 			ValidationProtocol:        group.ValidationProtocol,
 			ValidationModel:           strings.TrimSpace(group.ValidationModel),
-			Models:                    append([]ModelConfig(nil), group.Models...),
+			Models:                    CloneModelConfigs(group.Models),
 			Timeouts:                  resolved.Timeouts,
 			HeaderRules:               resolved.HeaderRules,
 			BlacklistThreshold:        resolved.BlacklistThreshold,
@@ -544,7 +557,8 @@ func appendExecutionTargets(
 					}
 					appendExecutionTarget(index, clientProtocol, operation, externalModelName(model), RouteTarget{
 						GroupID: group.ID, UpstreamModelID: strings.TrimSpace(model.ID),
-						Mode: modelMode, ResolvedTarget: cloneResolvedTarget(target),
+						ModelPriceMultiplier: resolvePriceMultiplier(model.PriceMultiplier),
+						Mode:                 modelMode, ResolvedTarget: cloneResolvedTarget(target),
 					})
 				}
 			default:
@@ -562,6 +576,9 @@ func appendExecutionTarget(
 	externalModel string,
 	target RouteTarget,
 ) {
+	if target.UpstreamModelID == "" {
+		target.ModelPriceMultiplier = pricing.DefaultPriceMultiplier
+	}
 	if index[clientProtocol] == nil {
 		index[clientProtocol] = make(map[execution.Operation]map[string][]RouteTarget)
 	}
@@ -649,6 +666,9 @@ func validateCompileInput(input CompileInput) error {
 		}
 		seenModels := make(map[[2]string]struct{}, len(group.Models))
 		for _, model := range group.Models {
+			if model.PriceMultiplier != nil && !model.PriceMultiplier.Valid() {
+				return fmt.Errorf("group %d model %q price multiplier is invalid", group.ID, model.ID)
+			}
 			if strings.TrimSpace(model.ID) == "" {
 				return fmt.Errorf("group %d model id is required", group.ID)
 			}

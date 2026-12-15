@@ -76,7 +76,7 @@ const pageSize = computed({
   },
 })
 const list = ref<InstanceType<typeof AppListFrame>>()
-const fields = new Map<number, { focus(): void; $el?: HTMLElement }>()
+const fields = new Map<string, { focus(): void; $el?: HTMLElement }>()
 const filtering = ref(false)
 const feedback = useLoadingFeedback(filtering)
 let trigger: HTMLElement | undefined
@@ -127,7 +127,7 @@ watch(
   },
   { immediate: true },
 )
-function fieldRef(key: number, element: unknown): void {
+function fieldRef(key: string, element: unknown): void {
   if (element && typeof element === 'object' && 'focus' in element)
     fields.set(key, element as { focus(): void; $el?: HTMLElement })
   else fields.delete(key)
@@ -144,7 +144,8 @@ async function focusModel(model: GroupDraftModel): Promise<void> {
   page.value =
     Math.floor(models.value.findIndex((item) => item.key === model.key) / pageSize.value) + 1
   await nextTick()
-  const field = fields.get(model.key)
+  const name = errors.value.get(model.key) === 'multiplier' ? 'multiplier' : 'id'
+  const field = fields.get(`${name}-${model.key}`)
   field?.focus()
   field?.$el?.scrollIntoView({ block: 'nearest' })
 }
@@ -178,7 +179,7 @@ function addCandidates(candidates: ModelCandidate[]): void {
   ]
   void closeSelection()
 }
-function update(key: number, field: 'id' | 'alias', value: string): void {
+function update(key: number, field: 'id' | 'alias' | 'priceMultiplier', value: string): void {
   models.value = models.value.map((model) =>
     model.key === key
       ? { ...model, [field]: value, ...(field === 'id' ? { origin: 'manual' as const } : {}) }
@@ -251,6 +252,7 @@ useLoadingActivity(() => filtering.value || props.loading)
       <template v-if="models.length" #header>
         <div class="modern-create-model-labels" aria-hidden="true">
           <span>{{ t('groupCreate.modelID') }}</span><span>{{ t('groupCreate.alias') }}</span>
+          <span v-if="layout === 'list'">{{ t('groups.edit.price') }}</span>
         </div>
       </template>
       <AppCollectionState
@@ -264,7 +266,7 @@ useLoadingActivity(() => filtering.value || props.loading)
         <div v-for="model in rows" :key="model.key" class="modern-create-model-row">
           <div class="modern-create-model-field" :data-label="t('groupCreate.modelID')">
             <AppTextField
-              :ref="(element) => fieldRef(model.key, element)"
+              :ref="(element) => fieldRef(`id-${model.key}`, element)"
               :model-value="model.id"
               :label="t('groupCreate.modelID')"
               label-hidden
@@ -298,7 +300,31 @@ useLoadingActivity(() => filtering.value || props.loading)
               @update:model-value="update(model.key, 'alias', $event)"
             />
           </div>
+          <div
+            v-if="layout === 'list'"
+            class="modern-create-model-field"
+            :data-label="t('groups.edit.price')"
+          >
+            <AppTextField
+              :ref="(element) => fieldRef(`multiplier-${model.key}`, element)"
+              :model-value="model.priceMultiplier ?? '1'"
+              :label="t('groups.edit.price')"
+              label-hidden
+              :disabled="disabled"
+              :error="
+                attempted && errors.get(model.key) === 'multiplier'
+                  ? t('groups.edit.priceError')
+                  : undefined
+              "
+              inputmode="decimal"
+              autocomplete="off"
+              spellcheck="false"
+              size="sm"
+              @update:model-value="update(model.key, 'priceMultiplier', $event)"
+            />
+          </div>
           <AppIconButton
+            class="modern-create-model-remove"
             :icon="Trash2"
             :label="t('groupCreate.removeModel', { name: model.id || t('groupCreate.modelID') })"
             size="sm"
@@ -454,11 +480,18 @@ useLoadingActivity(() => filtering.value || props.loading)
   border-bottom: var(--modern-line-width) solid var(--modern-border);
   row-gap: var(--modern-space-1-5);
 }
+.modern-create-models--list .modern-create-model-labels,
+.modern-create-models--list .modern-create-model-row {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(8rem, 0.55fr) var(
+      --modern-control-sm
+    );
+}
 @media (max-width: 760px) {
   .modern-create-model-labels {
     display: none;
   }
-  .modern-create-model-row {
+  .modern-create-model-row,
+  .modern-create-models--list .modern-create-model-row {
     grid-template-columns: minmax(0, 1fr) var(--modern-touch-target);
   }
   .modern-create-model-field {
@@ -472,7 +505,7 @@ useLoadingActivity(() => filtering.value || props.loading)
     color: var(--modern-muted);
     font-size: var(--modern-font-size-small);
   }
-  .modern-create-model-row > :nth-child(3) {
+  .modern-create-model-remove {
     grid-column: 2;
     grid-row: 1;
     align-self: end;

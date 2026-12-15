@@ -189,7 +189,7 @@ export interface LogReceipt {
   method: string
   method_version: number
   pricing_mode: string
-  price_multipliers: { group: string; access_key: string } | null
+  price_multipliers: { model?: string; group: string; access_key: string } | null
   rule: { scope_key: string | null; channel_id: string | null; model_id: string }
   context_threshold_tokens: string | null
   line_items: LogPricingLine[]
@@ -283,7 +283,11 @@ function receipt(value: unknown): LogReceipt | null {
     method_version: integer(row.method_version, 1),
     pricing_mode: text(row.pricing_mode),
     price_multipliers: multipliers
-      ? { group: text(multipliers.group), access_key: text(multipliers.access_key) }
+      ? {
+          model: multipliers.model === undefined ? undefined : text(multipliers.model),
+          group: text(multipliers.group),
+          access_key: text(multipliers.access_key),
+        }
       : null,
     rule: {
       scope_key: optionalText(rule.scope_key),

@@ -18,11 +18,12 @@ type GroupModelsUpdateRequest struct {
 }
 
 type GroupModelResponse struct {
-	ID            string        `json:"id"`
-	Alias         string        `json:"alias"`
-	AliasEnabled  bool          `json:"alias_enabled"`
-	ClientModel   string        `json:"client_model"`
-	PricingStatus PricingStatus `json:"pricing_status"`
+	ID              string                  `json:"id"`
+	Alias           string                  `json:"alias"`
+	AliasEnabled    bool                    `json:"alias_enabled"`
+	ClientModel     string                  `json:"client_model"`
+	PricingStatus   PricingStatus           `json:"pricing_status"`
+	PriceMultiplier pricing.PriceMultiplier `json:"price_multiplier"`
 }
 
 type GroupModelsResponse struct {
@@ -79,11 +80,15 @@ func mapGroupModelsResponse(
 			continue
 		}
 		item := GroupModelResponse{
-			ID:            model.ID,
-			Alias:         model.Alias,
-			AliasEnabled:  model.Alias != "",
-			ClientModel:   model.ID,
-			PricingStatus: PricingStatusPending,
+			ID:              model.ID,
+			Alias:           model.Alias,
+			AliasEnabled:    model.Alias != "",
+			ClientModel:     model.ID,
+			PricingStatus:   PricingStatusPending,
+			PriceMultiplier: pricing.DefaultPriceMultiplier,
+		}
+		if model.PriceMultiplier != nil {
+			item.PriceMultiplier = *model.PriceMultiplier
 		}
 		if item.AliasEnabled {
 			item.ClientModel = model.Alias

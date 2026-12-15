@@ -278,7 +278,7 @@ export default {
         enableTotal: 'Enable total limit',
         enablePeriodic: 'Enable periodic limits',
         totalDescription:
-          'Limit cumulative estimated cost after Group and access key multipliers; unpriced requests are not counted. The total limit does not reset automatically.',
+          'Limit cumulative estimated cost after model, group and access key multipliers; unpriced requests are not counted. The total limit does not reset automatically.',
         periodicDescription:
           'Limit adjusted estimated cost by fixed duration or calendar day; unpriced requests are not counted. Up to 10 rules.',
         addPeriodic: 'Add periodic limit',

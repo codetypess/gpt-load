@@ -86,8 +86,9 @@ type compileRows struct {
 }
 
 type modelDTO struct {
-	ID    string `json:"id"`
-	Alias string `json:"alias"`
+	ID              string                   `json:"id"`
+	Alias           string                   `json:"alias"`
+	PriceMultiplier *pricing.PriceMultiplier `json:"price_multiplier"`
 }
 
 type filterDTO struct {
@@ -785,7 +786,7 @@ func mapSystemAndGroups(
 
 		runtimeModels := make([]state.ModelConfig, 0, len(storedModels))
 		for _, model := range storedModels {
-			runtimeModels = append(runtimeModels, state.ModelConfig{ID: model.ID, Alias: model.Alias})
+			runtimeModels = append(runtimeModels, state.ModelConfig{ID: model.ID, Alias: model.Alias, PriceMultiplier: model.PriceMultiplier})
 		}
 		multiplier, err := persistedPriceMultiplier(row.PriceMultiplierMicros)
 		if err != nil {

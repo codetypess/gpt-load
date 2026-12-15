@@ -16,22 +16,25 @@ import (
 	"gpt-load/internal/channel"
 	"gpt-load/internal/platform/epochms"
 	app_errors "gpt-load/internal/platform/errors"
+	"gpt-load/internal/pricing"
 	"gpt-load/internal/storage/models"
 )
 
 const maxCredentialLines = 5000
 
 type GroupModel struct {
-	ID           string `json:"id"`
-	Alias        string `json:"alias"`
-	AliasEnabled bool   `json:"-"`
+	ID              string                   `json:"id"`
+	Alias           string                   `json:"alias"`
+	AliasEnabled    bool                     `json:"-"`
+	PriceMultiplier *pricing.PriceMultiplier `json:"price_multiplier,omitempty"`
 }
 
 func (model *GroupModel) UnmarshalJSON(data []byte) error {
 	var wire struct {
-		ID           string `json:"id"`
-		Alias        string `json:"alias"`
-		AliasEnabled bool   `json:"alias_enabled"`
+		ID              string                   `json:"id"`
+		Alias           string                   `json:"alias"`
+		AliasEnabled    bool                     `json:"alias_enabled"`
+		PriceMultiplier *pricing.PriceMultiplier `json:"price_multiplier"`
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
@@ -48,6 +51,7 @@ func (model *GroupModel) UnmarshalJSON(data []byte) error {
 	model.ID = wire.ID
 	model.Alias = wire.Alias
 	model.AliasEnabled = wire.AliasEnabled
+	model.PriceMultiplier = wire.PriceMultiplier
 	return nil
 }
 
@@ -75,9 +79,10 @@ type optionalGroupModels struct {
 }
 
 type groupModelRequestWire struct {
-	ID           string `json:"id"`
-	Alias        string `json:"alias"`
-	AliasEnabled *bool  `json:"alias_enabled"`
+	ID              string                `json:"id"`
+	Alias           string                `json:"alias"`
+	AliasEnabled    *bool                 `json:"alias_enabled"`
+	PriceMultiplier optionalField[string] `json:"price_multiplier"`
 }
 
 type optionalField[T any] struct {
@@ -147,10 +152,15 @@ func (value *optionalGroupModels) UnmarshalJSON(data []byte) error {
 		if wire.AliasEnabled == nil {
 			return app_errors.ErrValidation
 		}
+		multiplier, err := normalizePriceMultiplier(wire.PriceMultiplier)
+		if err != nil {
+			return err
+		}
 		decoded = append(decoded, GroupModel{
-			ID:           wire.ID,
-			Alias:        wire.Alias,
-			AliasEnabled: *wire.AliasEnabled,
+			PriceMultiplier: &multiplier,
+			ID:              wire.ID,
+			Alias:           wire.Alias,
+			AliasEnabled:    *wire.AliasEnabled,
 		})
 	}
 
@@ -196,6 +206,13 @@ func normalizeGroupModels(values []GroupModel) ([]GroupModel, error) {
 		normalized := GroupModel{ID: strings.TrimSpace(value.ID)}
 		if normalized.ID == "" {
 			return nil, app_errors.ErrValidation
+		}
+		// 默认倍率不写入 JSON，保留旧配置及幂等摘要的表示。
+		if value.PriceMultiplier != nil && *value.PriceMultiplier != pricing.DefaultPriceMultiplier {
+			if !value.PriceMultiplier.Valid() {
+				return nil, app_errors.ErrValidation
+			}
+			normalized.PriceMultiplier = value.PriceMultiplier
 		}
 		if value.AliasEnabled {
 			normalized.Alias = strings.TrimSpace(value.Alias)

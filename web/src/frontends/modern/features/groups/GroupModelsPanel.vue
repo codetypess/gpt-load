@@ -53,7 +53,10 @@ const discoveryError = ref('')
 const picker = ref<InstanceType<typeof GroupModelPicker>>()
 const controller = new AbortController()
 let discovery: AbortController | undefined
-const signature = () => JSON.stringify(draft.value.map(({ id, alias }) => ({ id, alias })))
+const signature = () =>
+  JSON.stringify(
+    draft.value.map(({ id, alias, priceMultiplier }) => ({ id, alias, priceMultiplier })),
+  )
 const dirty = computed(() => initialized.value && signature() !== baseline.value)
 watch(
   query.data,
@@ -63,6 +66,7 @@ watch(
       key,
       id: model.id,
       alias: model.alias,
+      priceMultiplier: model.priceMultiplier,
       origin: 'configured',
     }))
     baseline.value = signature()

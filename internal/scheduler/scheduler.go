@@ -9,6 +9,7 @@ import (
 
 	"gpt-load/internal/channel"
 	"gpt-load/internal/execution"
+	"gpt-load/internal/pricing"
 	"gpt-load/internal/protocol"
 	"gpt-load/internal/state"
 )
@@ -38,6 +39,7 @@ type Query struct {
 }
 
 type Selection struct {
+	ModelPriceMultiplier     pricing.PriceMultiplier
 	CredentialID             uint
 	GroupID                  uint
 	ChannelID                channel.ID
@@ -480,6 +482,7 @@ func newSelection(credential state.CredentialMeta, target candidateTarget) Selec
 		ResolvedTarget:           resolvedTarget,
 		RouteMode:                target.target.Mode,
 		UpstreamModelID:          upstreamModelID,
+		ModelPriceMultiplier:     target.target.ModelPriceMultiplier,
 		Group:                    cloneGroupView(target.group),
 		ResponsesStoreDowngraded: target.responsesStoreDowngraded,
 	}
@@ -500,7 +503,7 @@ func cloneRouteTarget(target state.RouteTarget) state.RouteTarget {
 func cloneGroupView(group state.GroupView) state.GroupView {
 	group.Params = append([]byte(nil), group.Params...)
 	group.ClientProtocols = append([]protocol.Protocol(nil), group.ClientProtocols...)
-	group.Models = append([]state.ModelConfig(nil), group.Models...)
+	group.Models = state.CloneModelConfigs(group.Models)
 	group.WeightManual = cloneWeight(group.WeightManual)
 	group.HeaderRules.Set = cloneStringMap(group.HeaderRules.Set)
 	group.HeaderRules.Default = cloneStringMap(group.HeaderRules.Default)

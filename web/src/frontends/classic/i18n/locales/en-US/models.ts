@@ -8,7 +8,7 @@ export default {
     loadFailed: 'Unable to load models',
     stale: 'The current model information may be stale because the background refresh failed',
     context:
-      'Preset prices take priority over Models.dev · Base rates in USD / 1M tokens, before Group and access key multipliers',
+      'Preset prices take priority over Models.dev · Base rates in USD / 1M tokens, before model, group and access key multipliers',
     result: 'Showing {shown} of {total} client models',
     actions: {
       sync: 'Sync catalog and automatic prices',

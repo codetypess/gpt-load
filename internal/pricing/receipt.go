@@ -37,9 +37,7 @@ func (receipt *Receipt) UnmarshalJSON(data []byte) error {
 // ValidateReceipt verifies a persisted request-time receipt without consulting
 // the mutable current pricing table.
 func ValidateReceipt(receipt Receipt) error {
-	if (receipt.SchemaVersion != 1 && receipt.SchemaVersion != 2 &&
-		receipt.SchemaVersion != 3 && receipt.SchemaVersion != 4 && receipt.SchemaVersion != 5 &&
-		receipt.SchemaVersion != 6 && receipt.SchemaVersion != 7) ||
+	if receipt.SchemaVersion < 1 || receipt.SchemaVersion > 8 ||
 		receipt.Method != ReceiptMethodUnitRateSum || receipt.MethodVersion != 1 || receipt.Currency != "USD" {
 		return fmt.Errorf("unsupported pricing receipt contract")
 	}
@@ -49,7 +47,8 @@ func ValidateReceipt(receipt Receipt) error {
 			return fmt.Errorf("historical pricing receipt must not contain price multipliers")
 		}
 	} else {
-		if receipt.PriceMultipliers == nil || !receipt.PriceMultipliers.Group.Valid() || !receipt.PriceMultipliers.AccessKey.Valid() {
+		if receipt.PriceMultipliers == nil || !receipt.PriceMultipliers.valid() ||
+			(receipt.SchemaVersion >= 8) != (receipt.PriceMultipliers.Model != nil) {
 			return fmt.Errorf("invalid pricing receipt price multipliers")
 		}
 		priceMultipliers = *receipt.PriceMultipliers

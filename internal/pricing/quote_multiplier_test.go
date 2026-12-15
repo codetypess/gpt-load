@@ -195,3 +195,48 @@ func TestQuotePriceMultipliersFailClosedForInvalidFactorsAndOverflow(t *testing.
 		})
 	}
 }
+
+func TestModelPriceMultiplierRoundsOnceAndFreezesReceipt(t *testing.T) {
+	identity := Identity{ChannelID: "openai", ModelID: "model"}
+	table := mustTable(t, Rule{Identity: identity, Prices: Prices{Input: fixedPrice(1)}})
+	result := usage.Result{State: usage.StateComplete, Tokens: usage.Tokens{UncachedInput: 1_000_000}}
+	for _, test := range []struct {
+		model PriceMultiplier
+		want  NanoUSD
+	}{
+		{0, 0},
+		{600_000, 0}, // 1 × 0.5 × 1.5 × 0.6 = 0.45，逐步舍入会得到 1。
+		{2_000_000, 2},
+		{1_000_000_000, 750},
+	} {
+		factors := PriceMultipliers{Group: 500_000, AccessKey: 1_500_000, Model: new(test.model)}
+		got, receipt := table.QuoteForModeWithMultipliers(identity, result, ModeStandard, factors)
+		if got.State != CostStatePriced || got.EstimatedCostNanoUSD != test.want || receipt == nil || receipt.SchemaVersion != 8 {
+			t.Fatalf("model multiplier %d: quote = %#v, receipt = %#v", test.model, got, receipt)
+		}
+		*factors.Model = 7_000_000
+		encoded, err := json.Marshal(receipt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var decoded Receipt
+		if err := json.Unmarshal(encoded, &decoded); err != nil {
+			t.Fatal(err)
+		}
+		if err := ValidateReceipt(decoded); err != nil {
+			t.Fatal(err)
+		}
+		if *decoded.PriceMultipliers.Model != test.model || *decoded.BaseTotalNanoUSD != 1 {
+			t.Fatalf("changed receipt: %s", encoded)
+		}
+		decoded.SchemaVersion = 7
+		if ValidateReceipt(decoded) == nil {
+			t.Fatal("v7 accepted a model price multiplier")
+		}
+		decoded.SchemaVersion = 8
+		decoded.PriceMultipliers.Model = nil
+		if ValidateReceipt(decoded) == nil {
+			t.Fatal("v8 accepted a missing model price multiplier")
+		}
+	}
+}
