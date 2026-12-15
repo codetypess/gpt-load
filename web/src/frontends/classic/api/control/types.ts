@@ -166,6 +166,7 @@ export interface GroupSettingsDto {
 }
 
 export interface GroupModelItemDto {
+  price_multiplier: string
   id: string
   alias: string
   alias_enabled: boolean

@@ -14,10 +14,11 @@ type PriceMultiplier int64
 
 const DefaultPriceMultiplier PriceMultiplier = 1_000_000
 
-// PriceMultipliers 是本次请求冻结的分组和访问密钥价格倍率。
+// PriceMultipliers 是本次请求冻结的价格倍率。v7 及以前未记录模型倍率，按 1 倍处理。
 type PriceMultipliers struct {
-	Group     PriceMultiplier `json:"group"`
-	AccessKey PriceMultiplier `json:"access_key"`
+	Model     *PriceMultiplier `json:"model,omitempty"`
+	Group     PriceMultiplier  `json:"group"`
+	AccessKey PriceMultiplier  `json:"access_key"`
 }
 
 // ParsePriceMultiplier 解析最多六位小数、范围为 0 到 1000 的十进制倍率。
@@ -91,9 +92,15 @@ func (value *PriceMultiplier) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// UnmarshalJSON 要求两层倍率均显式存在，不能把遗漏字段解释为零倍。
+func (multipliers PriceMultipliers) valid() bool {
+	return multipliers.Group.Valid() && multipliers.AccessKey.Valid() &&
+		(multipliers.Model == nil || multipliers.Model.Valid())
+}
+
+// UnmarshalJSON 要求分组和密钥倍率显式存在，模型倍率由回执版本决定。
 func (multipliers *PriceMultipliers) UnmarshalJSON(data []byte) error {
 	var fields struct {
+		Model     json.RawMessage  `json:"model"`
 		Group     *PriceMultiplier `json:"group"`
 		AccessKey *PriceMultiplier `json:"access_key"`
 	}
@@ -105,19 +112,30 @@ func (multipliers *PriceMultipliers) UnmarshalJSON(data []byte) error {
 	if fields.Group == nil || fields.AccessKey == nil {
 		return errors.New("group and access key price multipliers are required")
 	}
-	*multipliers = PriceMultipliers{Group: *fields.Group, AccessKey: *fields.AccessKey}
+	var model *PriceMultiplier
+	if len(fields.Model) > 0 {
+		model = new(PriceMultiplier)
+		if err := json.Unmarshal(fields.Model, model); err != nil {
+			return err
+		}
+	}
+	*multipliers = PriceMultipliers{Model: model, Group: *fields.Group, AccessKey: *fields.AccessKey}
 	return nil
 }
 
 // applyPriceMultipliers 对原有纳美元总额一次应用全部倍率，倍率之间不舍入。
 func applyPriceMultipliers(amount NanoUSD, multipliers PriceMultipliers) (NanoUSD, bool) {
-	if amount < 0 || !multipliers.Group.Valid() || !multipliers.AccessKey.Valid() {
+	if amount < 0 || !multipliers.valid() {
 		return 0, false
 	}
 	numerator := big.NewInt(int64(amount))
 	numerator.Mul(numerator, big.NewInt(int64(multipliers.Group)))
 	numerator.Mul(numerator, big.NewInt(int64(multipliers.AccessKey)))
 	denominator := big.NewInt(int64(DefaultPriceMultiplier) * int64(DefaultPriceMultiplier))
+	if multipliers.Model != nil {
+		numerator.Mul(numerator, big.NewInt(int64(*multipliers.Model)))
+		denominator.Mul(denominator, big.NewInt(int64(DefaultPriceMultiplier)))
+	}
 	quotient, remainder := new(big.Int), new(big.Int)
 	quotient.QuoRem(numerator, denominator, remainder)
 	remainder.Lsh(remainder, 1)

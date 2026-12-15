@@ -8,7 +8,7 @@ export default {
     loadFailed: 'モデルを読み込めません',
     stale: 'バックグラウンド更新に失敗したため、現在のモデル情報は古い可能性があります',
     context:
-      'プリセット価格を Models.dev より優先 · 基準単価 USD / 1M Tokens、グループ・アクセスキー倍率適用前',
+      'プリセット価格を Models.dev より優先 · 基準単価 USD / 1M Tokens、モデル・グループ・アクセスキー倍率適用前',
     result: '{total} 件中 {shown} 件のクライアントモデルを表示',
     actions: {
       sync: 'カタログと自動価格を同期',

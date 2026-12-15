@@ -373,3 +373,22 @@ func decodeReceiptJSON(t *testing.T, encoded string) pricing.Receipt {
 	}
 	return receipt
 }
+
+func TestMapEventPreservesModelPriceMultiplier(t *testing.T) {
+	event := channelScopedEvent(t, "00000000-0000-4000-8000-000000007006")
+	receipt := decodeReceiptJSON(t, event.Usage.Pricing.ReceiptJSON)
+	receipt.SchemaVersion = 8
+	receipt.PriceMultipliers = &pricing.PriceMultipliers{
+		Model: new(pricing.PriceMultiplier(0)), Group: pricing.DefaultPriceMultiplier, AccessKey: pricing.DefaultPriceMultiplier,
+	}
+	receipt.BaseTotalNanoUSD = new(int64)
+	event.Usage.Pricing.ReceiptJSON = encodeReceiptJSON(t, receipt)
+	row, err := mapEvent(redact.New(), event)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := decodeReceiptJSON(t, string(row.AttemptRows[0].PricingReceipt))
+	if saved.PriceMultipliers == nil || saved.PriceMultipliers.Model == nil || *saved.PriceMultipliers.Model != 0 {
+		t.Fatalf("missing zero multiplier in stored receipt: %#v", saved)
+	}
+}

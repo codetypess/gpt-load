@@ -34,6 +34,7 @@ import ModelDiscoveryDrawer from '@/features/models/ModelDiscoveryDrawer.vue'
 import {
   appendSelectedCandidates,
   mergeCandidateMetadata,
+  modelDraftValidity,
   readModelNameConflicts,
   type ModelAliasEditorLabels,
   type ModelDiscoveryDrawerLabels,
@@ -107,30 +108,14 @@ const conflicts = computed(() =>
     ? serverConflicts.value
     : findModelNameConflicts(normalizedModels(draft.value)),
 )
-const emptyAliasIndexes = computed(
-  () =>
-    new Set(
-      draft.value.flatMap((item, index) =>
-        item.alias_enabled && !item.alias.trim() ? [index] : [],
-      ),
-    ),
-)
-const emptyIDIndexes = computed(
-  () => new Set(draft.value.flatMap((item, index) => (!item.id.trim() ? [index] : []))),
-)
-const invalidRowCount = computed(
-  () =>
-    new Set([
-      ...conflicts.value.flatMap((item) => item.indexes),
-      ...emptyAliasIndexes.value,
-      ...emptyIDIndexes.value,
-    ]).size,
-)
+const validity = computed(() => modelDraftValidity(draft.value, conflicts.value))
+const invalidRowCount = computed(() => validity.value.invalidIndexes.size)
 const validationSummary = computed(() =>
   [
     conflicts.value.length ? t('group.modelEditor.conflictSummary') : '',
-    emptyIDIndexes.value.size ? t('group.modelEditor.manualIdRequired') : '',
-    emptyAliasIndexes.value.size ? t('group.modelEditor.emptyAliasSummary') : '',
+    validity.value.emptyIDIndexes.size ? t('group.modelEditor.manualIdRequired') : '',
+    validity.value.emptyAliasIndexes.size ? t('group.modelEditor.emptyAliasSummary') : '',
+    validity.value.invalidMultiplierIndexes.size ? t('common.priceMultiplier.invalid') : '',
   ]
     .filter(Boolean)
     .join(' · '),
@@ -143,14 +128,7 @@ const dirty = computed(
 )
 const savePending = computed(() => pending.value === 'save' || pending.value === 'sync')
 const empty = computed(() => normalizedModels(draft.value).length === 0)
-const canSave = computed(
-  () =>
-    dirty.value &&
-    pending.value === null &&
-    conflicts.value.length === 0 &&
-    emptyIDIndexes.value.size === 0 &&
-    emptyAliasIndexes.value.size === 0,
-)
+const canSave = computed(() => dirty.value && pending.value === null && invalidRowCount.value === 0)
 const pendingPricingCount = computed(
   () => draft.value.filter((item) => item.pricing_status === 'pending').length,
 )
@@ -174,6 +152,11 @@ const aliasEditorLabels = computed<ModelAliasEditorLabels>(() => ({
   tableLabel: t('group.modelEditor.tableLabel'),
   id: t('group.modelEditor.id'),
   alias: t('group.modelEditor.alias'),
+  multiplier: {
+    label: t('common.priceMultiplier.label'),
+    forModel: (id) => t('common.priceMultiplier.modelFor', { id }),
+    invalid: t('common.priceMultiplier.invalid'),
+  },
   thirdColumn: t('group.modelEditor.pricing'),
   actions: t('group.modelEditor.actions'),
   search: t('group.modelEditor.searchPlaceholder'),
@@ -334,6 +317,7 @@ function createManualRow(): ModelDraftItem {
     sources: [],
     alias: '',
     alias_enabled: false,
+    price_multiplier: '1',
     pricing_status: 'pending',
     editable_id: true,
     key: nextKey++,
@@ -388,6 +372,7 @@ function confirmCandidates(selectedCandidates: ModelCandidate[]): void {
     sources: [...candidate.sources],
     alias: '',
     alias_enabled: false,
+    price_multiplier: '1',
     pricing_status: candidate.pricing_status,
     key: nextKey++,
   }))
@@ -547,7 +532,7 @@ onBeforeUnmount(() => {
       v-if="(query.isPending.value && !query.data.value) || initialLoading"
       variant="collection"
       :rows="6"
-      :columns="3"
+      :columns="4"
       row-height="58px"
       mobile-row-height="112px"
       show-controls

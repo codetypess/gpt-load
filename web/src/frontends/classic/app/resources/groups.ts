@@ -83,6 +83,7 @@ const groupModelItemFields = [
   'id',
   'alias',
   'alias_enabled',
+  'price_multiplier',
   'client_model',
   'pricing_status',
 ] as const
@@ -216,6 +217,7 @@ export interface ModelDiscoveryResult {
 }
 
 export interface GroupModelUpdateDto {
+  price_multiplier?: string
   id: string
   alias: string
   alias_enabled: boolean
@@ -500,6 +502,7 @@ function projectGroupModelItem(value: unknown): GroupModelItemDto {
     id,
     alias,
     alias_enabled: aliasEnabled,
+    price_multiplier: projectPriceMultiplier(record.price_multiplier),
     client_model: clientModel,
     pricing_status: projectEnum(record.pricing_status, ['pending', 'configured'] as const),
   }

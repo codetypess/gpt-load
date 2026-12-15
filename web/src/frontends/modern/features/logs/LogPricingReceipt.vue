@@ -50,7 +50,11 @@ const decisionRate = computed(() => {
     .join(' · ')
   if (!rates) return '—'
   const multipliers = receipt.price_multipliers
-  return multipliers ? `${rates} × ${multipliers.group} × ${multipliers.access_key}` : rates
+  return multipliers
+    ? [rates, multipliers.model, multipliers.group, multipliers.access_key]
+        .filter(Boolean)
+        .join(' × ')
+    : rates
 })
 const total = computed(
   () =>
@@ -133,6 +137,9 @@ const total = computed(
       </div>
     </div>
     <div v-if="receipt?.price_multipliers" class="modern-log-receipt-meta">
+      <span v-if="receipt.price_multipliers.model"
+        >{{ t('logs.modelMultiplier') }} ×{{ receipt.price_multipliers.model }}</span
+      >
       <span>{{ t('logs.groupMultiplier') }} ×{{ receipt.price_multipliers.group }}</span
       ><span>{{ t('logs.keyMultiplier') }} ×{{ receipt.price_multipliers.access_key }}</span>
     </div>

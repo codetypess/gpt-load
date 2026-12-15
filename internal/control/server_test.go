@@ -24,6 +24,7 @@ import (
 	"gpt-load/internal/execution"
 	"gpt-load/internal/platform/config"
 	app_errors "gpt-load/internal/platform/errors"
+	"gpt-load/internal/pricing"
 	"gpt-load/internal/protocol"
 	"gpt-load/internal/state"
 	"gpt-load/internal/storage/models"
@@ -1652,7 +1653,7 @@ func TestUpdateGroupModelsEndpointIDsAuthNotFoundAndSuccessDTO(t *testing.T) {
 	}
 	want := GroupModelsResponse{
 		Items: []GroupModelResponse{{
-			ID: "provider-new", Alias: "new-public", AliasEnabled: true, ClientModel: "new-public", PricingStatus: PricingStatusPending,
+			ID: "provider-new", Alias: "new-public", AliasEnabled: true, ClientModel: "new-public", PriceMultiplier: pricing.DefaultPriceMultiplier, PricingStatus: PricingStatusPending,
 		}},
 		Total:   1,
 		Pending: 1,

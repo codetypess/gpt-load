@@ -1,3 +1,4 @@
+import { isValidPriceMultiplier } from '@shared/price-multiplier'
 import type { GroupChannel, ModelDraft } from '@modern/api/group-create'
 
 export interface GroupDraftModel {
@@ -6,7 +7,13 @@ export interface GroupDraftModel {
   pendingAlias: string
   includeOriginal: boolean
   key: number
+  priceMultiplier?: string
+  aliasPriceMultipliers?: Record<string, string>
   origin: 'manual' | 'discovery' | 'configured'
+}
+
+interface GroupModelMapping extends ModelDraft {
+  priceMultiplier?: string
 }
 
 export interface ModelClientDisplay {
@@ -42,12 +49,20 @@ export function newModel(
   return { id, key, origin, aliases: [], pendingAlias: '', includeOriginal: false }
 }
 
-export function groupModels(models: readonly ModelDraft[]): GroupDraftModel[] {
+export function groupModels(models: readonly GroupModelMapping[]): GroupDraftModel[] {
   const groups = new Map<string, GroupDraftModel>()
-  for (const { id, alias } of models) {
+  for (const { id, alias, priceMultiplier } of models) {
     const row = groups.get(id) ?? newModel(id, groups.size, 'configured')
-    if (alias && alias !== id) row.aliases.push(alias)
-    else row.includeOriginal = true
+    if (alias && alias !== id) {
+      row.aliases.push(alias)
+      row.aliasPriceMultipliers = {
+        ...row.aliasPriceMultipliers,
+        [alias]: priceMultiplier ?? '1',
+      }
+    } else {
+      row.includeOriginal = true
+      row.priceMultiplier = priceMultiplier
+    }
     groups.set(id, row)
   }
   return [...groups.values()]
@@ -109,10 +124,13 @@ export function sortModelsForDisplay(
 export function modelMappings(
   models: readonly GroupDraftModel[],
   previous?: readonly ModelDraft[],
-): ModelDraft[] {
+): GroupModelMapping[] {
   const result = models.flatMap((model) => {
     const id = model.id.trim()
-    return clientModelIDs(model).map((name) => ({ id, alias: name === id ? '' : name }))
+    return clientModelIDs(model).map((name) => {
+      const alias = name === id ? '' : name
+      return { id, alias, priceMultiplier: modelPriceMultiplier(model, alias) }
+    })
   })
   if (!previous) return result
 
@@ -135,8 +153,16 @@ export function modelRoutes(models: readonly GroupDraftModel[]): Map<string, str
   return routes
 }
 
-export function modelErrors(models: readonly GroupDraftModel[]): Map<number, 'id' | 'duplicate'> {
-  const errors = new Map<number, 'id' | 'duplicate'>()
+export function modelPriceMultiplier(model: GroupDraftModel, alias = ''): string {
+  if (!alias) return model.priceMultiplier ?? '1'
+  const multipliers = model.aliasPriceMultipliers ?? {}
+  return Object.hasOwn(multipliers, alias) ? multipliers[alias] : '1'
+}
+
+export function modelErrors(
+  models: readonly GroupDraftModel[],
+): Map<number, 'id' | 'duplicate' | 'multiplier'> {
+  const errors = new Map<number, 'id' | 'duplicate' | 'multiplier'>()
   const keys = new Map<string, number>()
   for (const model of models) {
     const id = model.id.trim()
@@ -150,6 +176,12 @@ export function modelErrors(models: readonly GroupDraftModel[]): Map<number, 'id
     ) {
       errors.set(model.key, 'duplicate')
       if (previous !== undefined) errors.set(previous, 'duplicate')
+    } else if (
+      modelMappings([model]).some(
+        ({ priceMultiplier }) => !isValidPriceMultiplier(priceMultiplier ?? '1'),
+      )
+    ) {
+      errors.set(model.key, 'multiplier')
     }
     keys.set(id, model.key)
   }

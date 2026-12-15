@@ -133,12 +133,12 @@ export interface RequestLogPricingLineDto {
 }
 
 export interface RequestLogPricingReceiptDto {
-  schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7
+  schema_version: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8
   method: 'unit_rate_sum'
   method_version: 1
   currency: 'USD'
   pricing_mode: string
-  price_multipliers?: { group: string; access_key: string }
+  price_multipliers?: { model?: string; group: string; access_key: string }
   rule: { scope_key?: string; channel_id?: string; model_id: string }
   context_threshold_tokens: string | null
   line_items: RequestLogPricingLineDto[]
@@ -497,14 +497,18 @@ function projectPricingReceipt(value: unknown): RequestLogPricingReceiptDto | nu
         line.amount_nano_usd === null ? null : projectNonNegativeInt64String(line.amount_nano_usd),
     }
   })
-  const schemaVersion = projectSafeInteger(record.schema_version, { minimum: 1, maximum: 7 }) as
-    1 | 2 | 3 | 4 | 5 | 6 | 7
+  const schemaVersion = projectSafeInteger(record.schema_version, { minimum: 1, maximum: 8 }) as
+    1 | 2 | 3 | 4 | 5 | 6 | 7 | 8
   if (schemaVersion < 7 && lines.some((line) => line.model_id !== undefined)) invalidResponse()
   let priceMultipliers: RequestLogPricingReceiptDto['price_multipliers']
   if (schemaVersion >= 5) {
     const multipliers = projectRecord(record.price_multipliers)
-    assertNoSecretLikeFields(multipliers, ['group', 'access_key'])
+    assertNoSecretLikeFields(
+      multipliers,
+      schemaVersion >= 8 ? ['model', 'group', 'access_key'] : ['group', 'access_key'],
+    )
     priceMultipliers = {
+      ...(schemaVersion >= 8 ? { model: projectPriceMultiplier(multipliers.model) } : {}),
       group: projectPriceMultiplier(multipliers.group),
       access_key: projectPriceMultiplier(multipliers.access_key),
     }

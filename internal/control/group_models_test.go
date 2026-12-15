@@ -53,8 +53,8 @@ func TestGetGroupModelsReturnsClientNamesAndPricingStatus(t *testing.T) {
 	}
 	want := GroupModelsResponse{
 		Items: []GroupModelResponse{
-			{ID: "gpt-4o", Alias: "default", AliasEnabled: true, ClientModel: "default", PricingStatus: PricingStatusConfigured},
-			{ID: "missing-price", Alias: "", AliasEnabled: false, ClientModel: "missing-price", PricingStatus: PricingStatusPending},
+			{ID: "gpt-4o", Alias: "default", AliasEnabled: true, ClientModel: "default", PriceMultiplier: pricing.DefaultPriceMultiplier, PricingStatus: PricingStatusConfigured},
+			{ID: "missing-price", Alias: "", AliasEnabled: false, ClientModel: "missing-price", PriceMultiplier: pricing.DefaultPriceMultiplier, PricingStatus: PricingStatusPending},
 		},
 		Total:   2,
 		Pending: 1,
@@ -82,7 +82,7 @@ func TestMapGroupModelsResponseTreatsContextTierOnlyPriceAsConfigured(t *testing
 	}
 	want := GroupModelsResponse{
 		Items: []GroupModelResponse{{
-			ID: "tiered-model", ClientModel: "tiered-model", PricingStatus: PricingStatusConfigured,
+			ID: "tiered-model", ClientModel: "tiered-model", PriceMultiplier: pricing.DefaultPriceMultiplier, PricingStatus: PricingStatusConfigured,
 		}},
 		Total: 1,
 	}
@@ -211,8 +211,8 @@ func TestUpdateGroupModelsReplacesAuthoritativeListAndPublishesOnce(t *testing.T
 	}
 	want := GroupModelsResponse{
 		Items: []GroupModelResponse{
-			{ID: "provider-b", Alias: "public-b", AliasEnabled: true, ClientModel: "public-b", PricingStatus: PricingStatusPending},
-			{ID: "provider-a", Alias: "public-a", AliasEnabled: true, ClientModel: "public-a", PricingStatus: PricingStatusPending},
+			{ID: "provider-b", Alias: "public-b", AliasEnabled: true, ClientModel: "public-b", PriceMultiplier: pricing.DefaultPriceMultiplier, PricingStatus: PricingStatusPending},
+			{ID: "provider-a", Alias: "public-a", AliasEnabled: true, ClientModel: "public-a", PriceMultiplier: pricing.DefaultPriceMultiplier, PricingStatus: PricingStatusPending},
 		},
 		Total:   2,
 		Pending: 2,
@@ -480,5 +480,53 @@ func assertModelsUpdateStateUnchanged(
 	}
 	if got := loadCreatedGroupModels(t, fixture, groupID); !reflect.DeepEqual(got, wantModels) {
 		t.Fatalf("persisted models changed: got=%#v want=%#v", got, wantModels)
+	}
+}
+
+func TestGroupModelPriceMultiplierPersistsPerAliasAndPublishes(t *testing.T) {
+	t.Parallel()
+	fixture := newServiceFixture(t)
+	var create GroupCreateRequest
+	if err := json.Unmarshal([]byte(`{
+		"channel_id":"openai","connection_type":"api_key","params":{},"credentials":"sk-price-model",
+		"models":[{"id":"gpt-4o","alias_enabled":false,"price_multiplier":"0.125000"}]
+	}`), &create); err != nil {
+		t.Fatal(err)
+	}
+	created, err := fixture.service.CreateGroup(t.Context(), create)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := fixture.manager.Current().ExecutionCandidates[protocol.OpenAICompletions][execution.OperationChatCompletion]
+	if len(original["gpt-4o"]) != 1 || original["gpt-4o"][0].ModelPriceMultiplier != 125_000 {
+		t.Fatalf("initial model multiplier = %#v", original)
+	}
+
+	var update GroupModelsUpdateRequest
+	if err := json.Unmarshal([]byte(`{"models":[
+		{"id":"gpt-4o","alias_enabled":false,"price_multiplier":"1"},
+		{"id":"gpt-4o","alias_enabled":true,"alias":"free","price_multiplier":"0"},
+		{"id":"gpt-4o","alias_enabled":true,"alias":"premium","price_multiplier":"1.250000"}
+	]}`), &update); err != nil {
+		t.Fatal(err)
+	}
+	got, err := fixture.service.UpdateGroupModels(t.Context(), created.GroupID, update)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 3 {
+		t.Fatalf("model mappings = %#v", got.Items)
+	}
+	for i, want := range []string{"1", "0", "1.25"} {
+		assertPriceMultiplierJSON(t, got.Items[i], want)
+	}
+	targets := fixture.manager.Current().ExecutionCandidates[protocol.OpenAICompletions][execution.OperationChatCompletion]
+	for name, want := range map[string]pricing.PriceMultiplier{"gpt-4o": pricing.DefaultPriceMultiplier, "free": 0, "premium": 1_250_000} {
+		if len(targets[name]) != 1 || targets[name][0].ModelPriceMultiplier != want {
+			t.Fatalf("mapping %q = %#v, want multiplier %d", name, targets[name], want)
+		}
+	}
+	if original["gpt-4o"][0].ModelPriceMultiplier != 125_000 {
+		t.Fatal("update modified existing snapshot")
 	}
 }

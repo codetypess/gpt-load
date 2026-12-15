@@ -2,6 +2,7 @@
 import { Check, ListChecks, Pencil, Plus, Search, Trash2, X } from '@lucide/vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { isValidPriceMultiplier } from '@shared/price-multiplier'
 import type { ModelCandidate } from '@modern/api/model-discovery'
 import {
   AppButton,
@@ -27,6 +28,8 @@ import {
   sortModelsForDisplay,
   modelRoutes,
   modelErrors,
+  modelMappings,
+  modelPriceMultiplier,
   type GroupDraftModel,
 } from './group-create-rules'
 
@@ -88,7 +91,7 @@ const pageSize = computed({
   },
 })
 const list = ref<InstanceType<typeof AppListFrame>>()
-const fields = new Map<number, { focus(): void; $el?: HTMLElement }>()
+const fields = new Map<string, { focus(): void; $el?: HTMLElement }>()
 const filtering = ref(false)
 const feedback = useLoadingFeedback(filtering)
 let trigger: HTMLElement | undefined
@@ -125,7 +128,16 @@ const filtered = computed(() => {
 const rows = computed(() =>
   filtered.value
     .slice((page.value - 1) * pageSize.value, page.value * pageSize.value)
-    .map((model) => ({ model, clients: displayModelClients(model) })),
+    .map((model) => {
+      const clients = displayModelClients(model)
+      return {
+        model,
+        clients,
+        priceAliases: clients.length
+          ? clients.map((client) => (client.kind === 'alias' ? client.name : ''))
+          : [''],
+      }
+    }),
 )
 
 watch([search, page, pageSize], async () => {
@@ -162,7 +174,7 @@ watch(
   },
   { immediate: true },
 )
-function fieldRef(key: number, element: unknown): void {
+function fieldRef(key: string, element: unknown): void {
   if (element && typeof element === 'object' && 'focus' in element)
     fields.set(key, element as { focus(): void; $el?: HTMLElement })
   else fields.delete(key)
@@ -176,7 +188,11 @@ async function focusModel(model: GroupDraftModel): Promise<void> {
   const index = orderedModels.value.findIndex((item) => item.key === model.key)
   if (index >= 0) page.value = Math.floor(index / pageSize.value) + 1
   await nextTick()
-  const field = fields.get(model.key)
+  const invalidMultiplier = modelMappings([model]).find(
+    ({ priceMultiplier }) => !isValidPriceMultiplier(priceMultiplier ?? '1'),
+  )
+  const name = invalidMultiplier ? `multiplier-${invalidMultiplier.alias}` : 'id'
+  const field = fields.get(`${name}-${model.key}`)
   field?.focus()
   field?.$el?.scrollIntoView({ block: 'nearest' })
 }
@@ -214,6 +230,14 @@ function update(model: GroupDraftModel, changes: Partial<GroupDraftModel>): void
     item.key === model.key ? { ...item, ...changes } : item,
   )
 }
+function updatePriceMultiplier(model: GroupDraftModel, alias: string, value: string): void {
+  update(
+    model,
+    alias
+      ? { aliasPriceMultipliers: { ...model.aliasPriceMultipliers, [alias]: value } }
+      : { priceMultiplier: value },
+  )
+}
 function addAlias(model: GroupDraftModel): void {
   if (!model.pendingAlias.trim() || props.disabled) return
   update(model, { aliases: modelAliases(model), pendingAlias: '' })
@@ -233,7 +257,19 @@ async function editAlias(model: GroupDraftModel, index: number): Promise<void> {
 function confirmAlias(): void {
   const edit = editing.value
   if (!edit || props.disabled || !renamedAliases.value) return
-  if (models.value.includes(edit.model)) update(edit.model, { aliases: renamedAliases.value })
+  if (models.value.includes(edit.model)) {
+    const previousAlias = edit.model.aliases[edit.index]
+    const aliasPriceMultipliers = { ...edit.model.aliasPriceMultipliers }
+    const priceMultiplier = modelPriceMultiplier(edit.model, previousAlias)
+    delete aliasPriceMultipliers[previousAlias]
+    update(edit.model, {
+      aliases: renamedAliases.value,
+      aliasPriceMultipliers: {
+        ...aliasPriceMultipliers,
+        [renamedAliases.value[edit.index]]: priceMultiplier,
+      },
+    })
+  }
   editing.value = undefined
 }
 function leaveAlias(event: FocusEvent): void {
@@ -242,7 +278,9 @@ function leaveAlias(event: FocusEvent): void {
   editing.value = undefined
 }
 function removeAlias(model: GroupDraftModel, aliasIndex: number): void {
-  update(model, { aliases: removeModelAlias(model, aliasIndex) })
+  const aliasPriceMultipliers = { ...model.aliasPriceMultipliers }
+  delete aliasPriceMultipliers[model.aliases[aliasIndex]]
+  update(model, { aliases: removeModelAlias(model, aliasIndex), aliasPriceMultipliers })
 }
 defineExpose({
   editingAlias: computed(() => Boolean(editing.value)),
@@ -311,6 +349,7 @@ useLoadingActivity(() => filtering.value || props.loading)
       <template v-if="models.length" #header>
         <div class="modern-create-model-labels" aria-hidden="true">
           <span>{{ t('groupCreate.modelID') }}</span><span>{{ t('groupCreate.alias') }}</span>
+          <span v-if="layout === 'list'">{{ t('groups.edit.price') }}</span>
         </div>
       </template>
       <AppCollectionState
@@ -321,10 +360,14 @@ useLoadingActivity(() => filtering.value || props.loading)
         {{ t(models.length ? 'modelSelection.empty' : 'groupCreate.modelsOptional') }}
       </p>
       <div v-else class="modern-create-model-rows">
-        <div v-for="{ model, clients } in rows" :key="model.key" class="modern-create-model-row">
-          <div class="modern-create-model-field">
+        <div
+          v-for="{ model, clients, priceAliases } in rows"
+          :key="model.key"
+          class="modern-create-model-row"
+        >
+          <div class="modern-create-model-field" :data-label="t('groupCreate.modelID')">
             <AppTextField
-              :ref="(element) => fieldRef(model.key, element)"
+              :ref="(element) => fieldRef(`id-${model.key}`, element)"
               :model-value="model.id"
               :label="t('groupCreate.modelID')"
               label-hidden
@@ -351,7 +394,7 @@ useLoadingActivity(() => filtering.value || props.loading)
               {{ t('groupCreate.enableOriginal') }}
             </div>
           </div>
-          <div class="modern-create-model-field">
+          <div class="modern-create-model-field" :data-label="t('groupCreate.alias')">
             <div v-if="clients.length" class="modern-model-aliases">
               <div
                 v-for="item in clients"
@@ -453,7 +496,33 @@ useLoadingActivity(() => filtering.value || props.loading)
               </template>
             </AppTextField>
           </div>
+          <div
+            v-if="layout === 'list'"
+            class="modern-create-model-field"
+            :data-label="t('groups.edit.price')"
+          >
+            <AppTextField
+              v-for="alias in priceAliases"
+              :key="alias"
+              :ref="(element) => fieldRef(`multiplier-${alias}-${model.key}`, element)"
+              :model-value="modelPriceMultiplier(model, alias)"
+              :label="t('groups.edit.price') + ' · ' + (alias || model.id)"
+              :label-hidden="!clients.length"
+              :disabled="disabled"
+              :error="
+                attempted && !isValidPriceMultiplier(modelPriceMultiplier(model, alias))
+                  ? t('groups.edit.priceError')
+                  : undefined
+              "
+              inputmode="decimal"
+              autocomplete="off"
+              spellcheck="false"
+              size="sm"
+              @update:model-value="updatePriceMultiplier(model, alias, $event)"
+            />
+          </div>
           <AppIconButton
+            class="modern-create-model-remove"
             :icon="Trash2"
             :label="t('groupCreate.removeModel', { name: model.id || t('groupCreate.modelID') })"
             size="sm"
@@ -640,6 +709,12 @@ useLoadingActivity(() => filtering.value || props.loading)
   border-bottom: var(--modern-line-width) solid var(--modern-border);
   row-gap: var(--modern-space-1-5);
 }
+.modern-create-models--list .modern-create-model-labels,
+.modern-create-models--list .modern-create-model-row {
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(8rem, 0.55fr) var(
+      --modern-control-sm
+    );
+}
 @media (max-width: 760px) {
   .modern-create-model-labels,
   .modern-create-model-row {
@@ -648,6 +723,28 @@ useLoadingActivity(() => filtering.value || props.loading)
   }
   .modern-model-alias-row {
     min-height: var(--modern-touch-target);
+  }
+  .modern-create-models--list .modern-create-model-labels {
+    display: none;
+  }
+  .modern-create-models--list .modern-create-model-row {
+    grid-template-columns: minmax(0, 1fr) var(--modern-touch-target);
+  }
+  .modern-create-models--list .modern-create-model-field {
+    grid-column: 1;
+  }
+  .modern-create-models--list .modern-create-model-field::before {
+    content: attr(data-label);
+    color: var(--modern-muted);
+    font-size: var(--modern-font-size-small);
+  }
+  .modern-create-models--list .modern-create-model-remove {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: end;
+  }
+  .modern-create-models--list .modern-create-model-field:nth-child(2) {
+    grid-column: 1 / -1;
   }
 }
 </style>

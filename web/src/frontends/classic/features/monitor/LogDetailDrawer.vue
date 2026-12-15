@@ -245,7 +245,9 @@ function decisionFormula(): string {
     )
     .join(' · ')
   const multipliers = decision.receipt.price_multipliers
-  const multiplier = multipliers ? ` × ${multipliers.group} × ${multipliers.access_key}` : ''
+  const multiplier = multipliers
+    ? ` × ${[multipliers.model, multipliers.group, multipliers.access_key].filter(Boolean).join(' × ')}`
+    : ''
   return `${quantities || '—'} · ${rates || '—'}${multiplier} = ${decisionCost(decision.estimated_cost_nano_usd)}`
 }
 
@@ -845,6 +847,9 @@ function decisionRuleLabel(ruleID: string): string {
           <div v-if="!selfScoped && receipt?.price_multipliers" class="log-detail__wide">
             <dt>{{ t('common.priceMultiplier.label') }}</dt>
             <dd>
+              <template v-if="receipt.price_multipliers.model">
+                {{ t('common.priceMultiplier.model') }} ×{{ receipt.price_multipliers.model }} ·
+              </template>
               {{ t('common.priceMultiplier.group') }} ×{{ receipt.price_multipliers.group }} ·
               {{ t('common.priceMultiplier.accessKey') }} ×{{
                 receipt.price_multipliers.access_key
@@ -895,6 +900,9 @@ function decisionRuleLabel(ruleID: string): string {
                 <span>
                   {{ t('monitor.logs.receipt.finalTotal') }} =
                   {{ formatExactNanoUSD(receipt.base_total_nano_usd, locale) }} ×
+                  <template v-if="receipt.price_multipliers.model"
+                    >{{ receipt.price_multipliers.model }} ×</template
+                  >
                   {{ receipt.price_multipliers.group }} ×
                   {{ receipt.price_multipliers.access_key }} =
                   {{ formatExactNanoUSD(receipt.total_nano_usd, locale) }}

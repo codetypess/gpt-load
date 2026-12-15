@@ -257,6 +257,10 @@ func TestPriceMultiplierConfigurationRejectsInvalidValues(t *testing.T) {
 	}
 	for _, raw := range []string{`null`, `""`, `"-1"`, `"1000.000001"`, `"0.1234567"`, `"1e2"`, `1`, `true`} {
 		t.Run(raw, func(t *testing.T) {
+			var modelRequest GroupModelsUpdateRequest
+			if err := json.Unmarshal([]byte(`{"models":[{"id":"model","alias_enabled":false,"price_multiplier":`+raw+`}]}`), &modelRequest); err == nil {
+				t.Fatalf("model accepted invalid price_multiplier %s", raw)
+			}
 			var groupRequest GroupSettingsUpdateRequest
 			if err := json.Unmarshal([]byte(`{"price_multiplier":`+raw+`}`), &groupRequest); err == nil {
 				_, err = fixture.service.UpdateGroupSettings(t.Context(), groupID, groupRequest)

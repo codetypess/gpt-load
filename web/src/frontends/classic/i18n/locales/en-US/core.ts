@@ -35,12 +35,14 @@ export default {
     priceMultiplier: {
       label: 'Price multiplier',
       value: 'Multiplier ×{value}',
+      model: 'Model',
+      modelFor: 'Price multiplier for {id}',
       group: 'Group',
       accessKey: 'Access key',
       groupHelp:
-        'Base rate × Group multiplier × access key multiplier. Default 1; 0 zeroes priced amounts. Applies to future requests only.',
+        'Base cost × model multiplier × group multiplier × access key multiplier. Default 1; 0 zeroes priced amounts. Applies to future requests only.',
       accessKeyHelp:
-        'Multiplied by the selected Group multiplier. Logs, statistics, and cost limits use adjusted amounts. Default 1; 0 zeroes priced amounts. Future requests only.',
+        'Multiplied by the selected model and group multipliers. Logs, statistics, and cost limits use adjusted amounts. Default 1; 0 zeroes priced amounts. Future requests only.',
       invalid: 'Enter a multiplier from 0 to 1000 with at most 6 decimals',
     },
     appName: 'GPT-Load',
@@ -104,6 +106,8 @@ export default {
       },
       source: {
         credential: 'Credential',
+        model: 'Model',
+        modelFor: 'Price multiplier for {id}',
         group: 'Group',
         global: 'Global',
         environment: 'Startup environment',
